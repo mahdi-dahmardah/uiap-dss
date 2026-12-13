@@ -15,6 +15,9 @@ from shared.contracts import (
 from shared.contract_validation import validate_request, validate_response
 from shared.loader import DataLoadingError, get_course, load_environment
 from shared.state import AgentState
+from shared.workflows import (
+    StageFailure, Workflow, WorkflowInputError, handle_room_closure, schedule_and_rank,
+)
 
 
 MODULE_NAME = "group01_controller"
@@ -30,6 +33,8 @@ TASK_REGISTRY = {
         "module": "group03_optimizer",
         "required": ("assignments", "preferences", "seed"),
     },
+    "room_closed": {"module": "group05_planner", "required": ("course_id", "closed_room_id", "slot_id")},
+    "resolve_resource_conflict": {"module": "group04_scheduler", "required": ("course_ids", "resource_room_id")},
     "schedule_class": {
         "module": "group04_scheduler",
         "required": (),
@@ -133,13 +138,13 @@ def _precondition_errors(task: str, payload: dict) -> list[str]:
         environment = load_environment()
         locations = {node["node_id"] for node in environment["campus_graph"]["nodes"]}
         for field in ("start", "goal"):
-            if payload[field] not in locations:
+            if not isinstance(payload[field], str) or payload[field] not in locations:
                 return [f"Unknown campus location for {field}: {payload[field]}"]
 
     if task in ("estimate_availability", "predict_status"):
         environment = load_environment()
         room_ids = {room["room_id"] for room in environment["rooms"]}
-        if payload["room_id"] not in room_ids:
+        if not isinstance(payload["room_id"], str) or payload["room_id"] not in room_ids:
             return [f"Unknown room ID: {payload['room_id']}"]
     return []
 
@@ -247,110 +252,6 @@ def _controller_response(request_id: str, response: dict, trace: list[dict],
     )
 
 
-def _prepare_schedule_payload(payload: dict) -> dict:
-    """Expand a course_id request into the shared scheduler data shape."""
-    if "course_id" not in payload:
-        return dict(payload)
-
-    environment = load_environment()
-    course = get_course(payload["course_id"], environment)
-    if course is None:
-        return dict(payload)
-    course = dict(course)
-    if payload.get("preferred_slot"):
-        course["preferred_slot"] = payload["preferred_slot"]
-    return {
-        "courses": [course],
-        "rooms": environment["rooms"],
-        "slots": environment["timeslots"],
-        "fixed_assignments": payload.get("fixed_assignments", []),
-    }
-
-
-def _run_schedule_workflow(input_data: dict, started: float, state: AgentState) -> dict:
-    request_id = input_data["request_id"]
-    payload = input_data["payload"]
-    trace = []
-
-    scheduler_request = _stage_request(
-        input_data, "schedule_class", _prepare_schedule_payload(payload)
-    )
-    scheduler_response = _execute_module("group04_scheduler", "schedule_class", scheduler_request)
-    trace.append(_trace_entry("schedule_class", scheduler_response))
-    state.execution_status = scheduler_response["status"]
-    state.execution_trace.extend(trace)
-    if scheduler_response["status"] != "success":
-        return _controller_response(request_id, scheduler_response, trace, started, "schedule_class")
-
-    assignments = scheduler_response["result"].get("assignments", [])
-    optimization_payload = {
-        "assignments": assignments,
-        "preferences": payload.get("preferences", {}),
-        "seed": payload.get("seed", 42),
-        "fixed_assignments": payload.get("fixed_assignments", []),
-    }
-    optimizer_request = _stage_request(input_data, "optimize_allocation", optimization_payload)
-    optimizer_response = _execute_module("group03_optimizer", "optimize_allocation", optimizer_request)
-    trace.append(_trace_entry("optimize_allocation", optimizer_response))
-    state.execution_status = optimizer_response["status"]
-    state.execution_trace[:] = trace
-    if optimizer_response["status"] != "success":
-        return _controller_response(request_id, optimizer_response, trace, started, "schedule_class")
-
-    optimized_assignments = optimizer_response["result"].get("assignments", assignments)
-    options = []
-    for index, assignment in enumerate(optimized_assignments):
-        if isinstance(assignment, dict):
-            options.append({
-                "id": assignment.get(
-                    "assignment_id",
-                    f"{assignment.get('course_id', 'course')}:{assignment.get('room_id', index)}:"
-                    f"{assignment.get('slot_id', index)}",
-                ),
-                "assignment": assignment,
-                "attributes": assignment.get("attributes", {}),
-                "feasible": assignment.get("feasible", True),
-            })
-    ranking_payload = {
-        "options": options,
-        "weights": payload.get("weights", {}),
-        "hard_constraints": payload.get("hard_constraints", {}),
-    }
-    ranking_request = _stage_request(input_data, "rank_options", ranking_payload)
-    ranking_response = _execute_module("group10_utility", "rank_options", ranking_request)
-    trace.append(_trace_entry("rank_options", ranking_response))
-    state.execution_status = ranking_response["status"]
-    state.execution_trace[:] = trace
-    if ranking_response["status"] != "success":
-        return _controller_response(request_id, ranking_response, trace, started, "schedule_class")
-
-    mocked = any(item["mock"] for item in trace)
-    result = {
-        "selected_module": "group04_scheduler",
-        "schedule": scheduler_response["result"],
-        "optimization": optimizer_response["result"],
-        "decision": ranking_response["result"],
-        "received_task": "schedule_class",
-        "contract_valid": True,
-        "task_executed": True,
-        "execution_trace": trace,
-        "mock": mocked,
-    }
-    state.execution_status = "success"
-    state.execution_trace[:] = trace
-    explanation = "Scheduling workflow dispatched to G4, G3, and G10."
-    if mocked:
-        explanation += " One or more outputs are explicit development mocks, not algorithm results."
-    return success_response(
-        request_id,
-        MODULE_NAME,
-        result,
-        explanation,
-        {"runtime_ms": round((perf_counter() - started) * 1000, 4),
-         "execution_trace": trace},
-    )
-
-
 def run(input_data: dict) -> dict:
     """Validate a request, select a goal-directed action, and coordinate its module."""
     started = perf_counter()
@@ -379,8 +280,22 @@ def run(input_data: dict) -> dict:
         if module_name is None:
             return invalid_input_response(request_id, MODULE_NAME, f"Unsupported task: {task}")
 
-        if task == "schedule_class":
-            return _run_schedule_workflow(input_data, started, state)
+        workflow = Workflow(input_data, _execute_module, started)
+        try:
+            if task == "schedule_class" and "course_id" in payload:
+                return schedule_and_rank(workflow)
+            if task == "room_closed":
+                return handle_room_closure(workflow)
+            if task == "resolve_resource_conflict":
+                return schedule_and_rank(workflow, conflict=True)
+        except StageFailure as error:
+            return _controller_response(request_id, error.response, workflow.trace, started, task)
+        except WorkflowInputError as error:
+            response = invalid_input_response(request_id, module_name, str(error))
+            return _controller_response(request_id, response, workflow.trace, started, task)
+        except RuntimeError as error:
+            response = error_response(request_id, module_name, str(error))
+            return _controller_response(request_id, response, workflow.trace, started, task)
 
         module_request = _stage_request(input_data, task, payload)
         module_response = _execute_module(module_name, task, module_request)

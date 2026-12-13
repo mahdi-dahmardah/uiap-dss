@@ -1,0 +1,35 @@
+{
+  "A": {
+    "request_id": "SCENARIO-A",
+    "task": "schedule_class",
+    "payload": {"course_id": "AI501", "preferred_slot": "MON_09"},
+    "context": {"dataset_version": "1.0", "simulation": true}
+  },
+  "B": {
+    "request_id": "SCENARIO-B",
+    "task": "room_closed",
+    "payload": {
+      "course_id": "AI501",
+      "closed_room_id": "R103",
+      "slot_id": "MON_09",
+      "session_number": 1,
+      "candidate_room_ids": ["R101", "R102"]
+    },
+    "context": {"dataset_version": "1.0", "simulation": true}
+  },
+  "C": {
+    "request_id": "SCENARIO-C",
+    "task": "resolve_resource_conflict",
+    "payload": {
+      "course_ids": ["LAB501", "LAB503", "AI502"],
+      "competing_course_ids": ["LAB501", "LAB503"],
+      "resource_room_id": "LAB1",
+      "requested_slot_id": "THU_09",
+      "fixed_assignments": [
+        {"course_id": "LAB501", "session_number": 1, "room_id": "LAB1", "slot_id": "THU_09"},
+        {"course_id": "AI502", "session_number": 1, "room_id": "R101", "slot_id": "THU_11"}
+      ]
+    },
+    "context": {"dataset_version": "1.0", "simulation": true}
+  }
+}

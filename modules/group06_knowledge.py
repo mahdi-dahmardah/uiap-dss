@@ -3,6 +3,10 @@ import json
 from pathlib import Path
 from time import perf_counter
 
+from shared.contract_validation import is_non_empty_string, validate_request
+from shared.contracts import error_response, invalid_input_response, success_response
+from shared.loader import DataLoadingError, load_environment
+
 DATA_FILE = Path(__file__).resolve().parents[1] / "data/knowledge_facts.json"
 TYPES = ("rooms", "courses", "lecturers", "buildings", "timeslots")
 SIGNATURES = {
@@ -49,7 +53,7 @@ class KnowledgeBase:
         if not isinstance(item, dict) or set(item) != {"predicate", "arguments"}:
             raise KnowledgeError(f"{label} needs predicate and arguments")
         pred, args = item["predicate"], item["arguments"]
-        if pred not in SIGNATURES or not isinstance(args, list) or len(args) != len(SIGNATURES[pred]):
+        if not isinstance(pred, str) or pred not in SIGNATURES or not isinstance(args, list) or len(args) != len(SIGNATURES[pred]):
             raise KnowledgeError("unsupported predicate or incorrect arity")
         if any(type(a) not in (str, int, bool) or type(a) is str and not a for a in args):
             raise KnowledgeError("invalid argument")
@@ -124,9 +128,56 @@ class KnowledgeBase:
                 for f in self.facts if f["predicate"] in selected]
 
 
-def load_facts(path=DATA_FILE):
-    with open(path, encoding="utf-8") as stream:
-        document = json.load(stream)
+def knowledge_document(environment):
+    """Translate the canonical dataset to explicit facts without modifying it."""
+    graph = environment["campus_graph"]
+    room_rows = environment["rooms"]
+    building_ids = {r.get("building_id", r.get("building")) for r in room_rows}
+    buildings = [
+        {"id": node["node_id"], "name": node["name"]}
+        for node in graph["nodes"]
+        if node["node_id"] in building_ids
+    ]
+    rooms = [{**r, "id": r["room_id"], "building_id": r.get("building_id", r.get("building"))}
+             for r in room_rows]
+    courses = [{**r, "id": r["course_id"]} for r in environment["courses"]]
+    lecturers = [{**r, "id": r["lecturer_id"]} for r in environment["lecturers"]]
+    slots = [{**r, "id": r["slot_id"]} for r in environment["timeslots"]]
+    entities = {"rooms": rooms, "courses": courses, "lecturers": lecturers,
+                "buildings": buildings, "timeslots": slots}
+    knowledge = KnowledgeBase(entities)
+
+    def fact(predicate, *arguments):
+        knowledge.add_fact({"predicate": predicate, "arguments": list(arguments)})
+
+    for room in rooms:
+        rid = room["id"]
+        fact("located_in", rid, room["building_id"])
+        fact("has_capacity", rid, room["capacity"])
+        fact("accessible", rid, room["accessible"])
+        fact("room_status", rid, room["status"])
+        for item in room["equipment"]:
+            fact("has_equipment", rid, item)
+        if room["status"] == "available":
+            for slot in room.get("available_slots", [row["id"] for row in slots]):
+                fact("available_at", rid, slot)
+    for course in courses:
+        cid = course["id"]
+        fact("teaches", course["lecturer_id"], cid)
+        fact("enrollment", cid, course["enrollment"])
+        for item in course["required_equipment"]:
+            fact("requires_equipment", cid, item)
+    return {"entities": entities, "facts": knowledge.export_facts()}
+
+
+def load_facts(path=None):
+    # The canonical files are the source of truth. An explicit path remains
+    # supported for independent fixture and teaching use.
+    if path is None:
+        document = knowledge_document(load_environment())
+    else:
+        with open(path, encoding="utf-8") as stream:
+            document = json.load(stream)
     if not isinstance(document, dict) or set(document) != {"entities", "facts"} or not isinstance(document["facts"], list):
         raise KnowledgeError("knowledge document requires entities and facts")
     return KnowledgeBase(document["entities"], document["facts"])
@@ -134,25 +185,33 @@ def load_facts(path=DATA_FILE):
 
 def run(input_data: dict) -> dict:
     start = perf_counter()
-    response = {"request_id": input_data.get("request_id") if isinstance(input_data, dict) else None,
-                "module": "group06_knowledge", "status": "invalid_input", "result": {},
-                "explanation": "", "metrics": {}, "error": None}
+    module = "group06_knowledge"
+    request_id = input_data.get("request_id") if isinstance(input_data, dict) else None
+    request_id = request_id if is_non_empty_string(request_id) else None
+    errors = validate_request(input_data)
+    if errors:
+        return invalid_input_response(request_id, module, " ".join(errors))
+
     try:
-        if not isinstance(input_data, dict) or input_data.get("task") != "query_knowledge":
+        if input_data["task"] != "query_knowledge":
             raise KnowledgeError("task must be query_knowledge")
-        payload = input_data.get("payload")
-        if not isinstance(payload, dict) or "facts" not in payload or "query" not in payload or not isinstance(payload["facts"], list):
+        payload = input_data["payload"]
+        if "query" not in payload or not isinstance(payload.get("facts"), list):
             raise KnowledgeError("payload requires facts list and query")
         kb = load_facts()
         for fact in payload["facts"]:
             kb.add_fact(fact)
         matches = kb.query_facts(payload["query"])
-        response.update(status="success", result={
-            "matching_facts": [m["fact"] for m in matches], "bindings": [m["bindings"] for m in matches],
-            "entities": kb.entities, "relationships": kb.export_facts(), "matches": matches,
-        }, explanation=f"Found {len(matches)} explicit matching fact(s); no inference performed.")
-    except (KnowledgeError, OSError, json.JSONDecodeError) as exc:
-        response.update(error=str(exc), explanation="Knowledge request could not be validated.")
-    finally:
-        response["metrics"] = {"runtime_ms": round((perf_counter() - start) * 1000, 3)}
-    return response
+        return success_response(
+            request_id, module, {
+                "matching_facts": [m["fact"] for m in matches],
+                "bindings": [m["bindings"] for m in matches],
+                "entities": kb.entities, "relationships": kb.export_facts(), "matches": matches,
+            },
+            f"Found {len(matches)} explicit matching fact(s); no inference performed.",
+            {"runtime_ms": round((perf_counter() - start) * 1000, 3)},
+        )
+    except KnowledgeError as exc:
+        return invalid_input_response(request_id, module, str(exc))
+    except (DataLoadingError, OSError, json.JSONDecodeError) as exc:
+        return error_response(request_id, module, str(exc))

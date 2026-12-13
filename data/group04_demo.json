@@ -1,6 +1,7 @@
 {
   "request_id": "GROUP04-DEMO",
   "task": "schedule_class",
+  "context": {"dataset_version": "1.0", "simulation": true},
   "payload": {
     "courses": [
       {"course_id": "AI501", "lecturer_id": "L01", "enrollment": 30, "required_equipment": ["projector"]},

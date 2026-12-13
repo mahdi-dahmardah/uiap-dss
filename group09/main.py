@@ -8,6 +8,10 @@ from pathlib import Path
 
 import numpy as np
 
+if not __package__:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from modules import group09_temporal as temporal
 
 DATASET = Path(__file__).resolve().parent / "data" / "observations.json"

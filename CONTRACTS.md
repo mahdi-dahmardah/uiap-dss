@@ -152,3 +152,24 @@ Changes must be reviewed and tested before merging into the main branch.
 This document is a proposed implementation of the lecturer's shared technical specifications.
 
 All group representatives should review their required task, payload structure, result structure and dependencies before approving the integration baseline.
+
+## 16. Controller workflows
+
+The controller also accepts three higher-level requests using the same
+envelope. A lower-level `schedule_class` payload containing scheduler records,
+or a `plan_contingency` payload containing an action model, still dispatches to
+the corresponding single module.
+
+| Controller request | Required payload | Integrated result |
+| --- | --- | --- |
+| `schedule_class` | `course_id` | Final assignments, schedule, optimization, ranking and trace |
+| `room_closed` | `course_id`, `closed_room_id`, `slot_id` | Separate forecasts, ranked replacements, Group 5 plan and simulation |
+| `resolve_resource_conflict` | `course_ids`, `resource_room_id` | Conflict-free assignments, routes, ranking and trace |
+
+For closure simulation, `candidate_room_ids`, `unavailable_room_ids`, `bookings`,
+`session_number`, `reservation_certain`, and `reservation_outcome` are optional.
+The result is `no_solution` when no policy covers the modeled outcomes. Group 5
+still receives the module-specific fields listed in Section 7.
+
+See [the scenario requests](data/integration_scenarios.json) and
+[the integration guide](docs/INTEGRATION.md) for runnable examples.

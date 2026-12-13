@@ -10,14 +10,10 @@ Run from the project root:
 (or plain `pytest tests/test_group07.py -v` on a machine where pytest
 is on PATH — see README.md)
 """
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "modules"))
-
-import group07_inference as g
+from modules import group07_inference as g
+from shared.contracts import build_request
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -43,8 +39,7 @@ def infer(fact_strs, query, method="both", facts=None, rules=None):
         payload["facts"] = fact_strs
     if rules is not None:
         payload["rules"] = rules
-    return g.run({"request_id": "REQ-TEST", "task": "infer_rules",
-                  "payload": payload})
+    return g.run(build_request("infer_rules", payload, "REQ-TEST"))
 
 
 # Group 6 predicates: has_capacity, room_status(R, "available"),
@@ -75,15 +70,15 @@ def test_T1_room_satisfies_all_requirements_is_eligible(fact_strs):
 def test_T2_explicit_equipment_violation_is_ineligible(fact_strs):
     """T2: Explicit equipment violation -> Ineligible (FALSE, not unknown).
 
-    On the Group 6 dataset R102 has only 25 seats and only a
+    On the Group 6 dataset R104 has only 25 seats and only a
     whiteboard; AI501 needs 30 seats and a projector.
     """
-    out = infer(fact_strs, "eligible_room(R102, AI501)")
+    out = infer(fact_strs, "eligible_room(R104, AI501)")
     assert out["status"] == "success"
     assert out["result"]["status_of_query"] == "false"
-    assert out["result"]["conclusion"] == "ineligible_room(R102, AI501)"
+    assert out["result"]["conclusion"] == "ineligible_room(R104, AI501)"
     # And the ineligible conclusion itself is provable with a trace.
-    out2 = infer(fact_strs, "ineligible_room(R102, AI501)")
+    out2 = infer(fact_strs, "ineligible_room(R104, AI501)")
     assert out2["result"]["status_of_query"] == "true"
     assert any(t["rule_id"] == "R4" for t in out2["result"]["proof_trace"])
 
@@ -126,17 +121,14 @@ def test_T5_query_from_group4_correct_eligibility(fact_strs):
     """T5: Query from Group 4 (scheduler) -> correct eligibility result.
 
     Group 4 asks for every room eligible for AI501 (variable query).
-    Expected, from Group 6's generated dataset (30 students, projector):
-    LAB1, LAB3, R101, R103, R105, R107. LAB2 is excluded (unavailable),
-    LAB4 (occupied, 28 seats), R102 (25 seats, no projector),
-    R104/R106/R108 (no projector).
+    Canonical candidates need 30 seats, a projector and available status.
     """
     out = infer(fact_strs, "eligible_room(?R, AI501)")
     assert out["status"] == "success"
     rooms = sorted(b["?R"] for b in out["result"]["bindings"])
-    assert rooms == ["LAB1", "LAB3", "R101", "R103", "R105", "R107"]
-    assert "LAB2" not in rooms  # unavailable
-    assert "R102" not in rooms  # too small and no projector
+    assert rooms == ["LAB2", "LAB3", "R101", "R102", "R103", "R201", "R202", "R301", "R302"]
+    assert "R303" not in rooms  # unavailable
+    assert "R104" not in rooms  # too small and no projector
 
 
 # ---------------------------------------------------------------------------
@@ -154,13 +146,12 @@ def test_contract_response_shape(fact_strs):
 
 
 def test_contract_unknown_task_is_invalid_input(fact_strs):
-    out = g.run({"request_id": "REQ-X", "task": "schedule_class",
-                 "payload": {"query": "eligible_room(R101, AI501)"}})
+    out = g.run(build_request("schedule_class", {"query": "eligible_room(R101, AI501)"}, "REQ-X"))
     assert out["status"] == "invalid_input"
 
 
 def test_contract_missing_query_is_invalid_input(fact_strs):
-    out = g.run({"request_id": "REQ-X", "task": "infer_rules", "payload": {}})
+    out = g.run(build_request("infer_rules", {}, "REQ-X"))
     assert out["status"] == "invalid_input"
 
 
@@ -174,8 +165,8 @@ def test_contract_unknown_entity_is_unknown_not_error(fact_strs):
 def test_forward_and_backward_agree(fact_strs):
     """Both chaining methods must agree on ground queries."""
     for query, expected in [("eligible_room(R101, AI501)", "true"),
-                            ("eligible_room(R102, AI501)", "false"),
-                            ("lab_eligible(LAB1, AI503)", "true")]:
+                            ("eligible_room(R104, AI501)", "false"),
+                            ("lab_eligible(LAB1, LAB501)", "true")]:
         out = infer(fact_strs, query)
         assert out["result"]["agree"] is True, query
         assert out["result"]["status_of_query"] == expected, query
@@ -188,8 +179,8 @@ def test_forward_and_backward_agree(fact_strs):
 def test_unification_binds_variables():
     assert g.unify(("?R", "AI501"), ("R101", "AI501")) == {"?R": "R101"}
     assert g.unify(("?R", "?C"), ("R101", "AI501")) == {"?R": "R101", "?C": "AI501"}
-    assert g.unify(("R101", "AI501"), ("R102", "AI501")) is None
-    assert g.unify(("?X", "?X"), ("R101", "R102")) is None  # same var, different values
+    assert g.unify(("R101", "AI501"), ("R104", "AI501")) is None
+    assert g.unify(("?X", "?X"), ("R101", "R104")) is None  # same var, different values
 
 
 def test_capacity_boundary_is_sufficient():
@@ -200,8 +191,8 @@ def test_capacity_boundary_is_sufficient():
 
 
 def test_capacity_one_below_is_ineligible(fact_strs):
-    """CS509 needs 45 seats; R101 has 40 -> ineligible, not unknown."""
-    out = infer(fact_strs, "eligible_room(R101, CS509)")
+    """CS503 needs 45 seats; R101 has 40 -> ineligible, not unknown."""
+    out = infer(fact_strs, "eligible_room(R101, CS503)")
     assert out["result"]["status_of_query"] == "false"
 
 
@@ -235,23 +226,23 @@ def test_room_conflict_detected():
 
 
 def test_lab_eligibility_requires_lab_and_room(fact_strs):
-    # AI503 (Machine Learning Lab) needs computers; LAB1 has them.
-    assert infer(fact_strs, "lab_eligible(LAB1, AI503)")["result"]["status_of_query"] == "true"
-    # R101 is not eligible for AI503 at all (AI503 needs computers,
+    # LAB501 (a practical course) needs computers; LAB1 has them.
+    assert infer(fact_strs, "lab_eligible(LAB1, LAB501)")["result"]["status_of_query"] == "true"
+    # R101 is not eligible for AI503 at all (LAB501 needs computers,
     # R101 has none) — that part IS provably false:
-    assert infer(fact_strs, "eligible_room(R101, AI503)")["result"]["status_of_query"] == "false"
+    assert infer(fact_strs, "eligible_room(R101, LAB501)")["result"]["status_of_query"] == "false"
     # lab_eligible itself has no opposite rule, so a failed
     # lab_eligible query is honestly UNKNOWN, not false. The engine
     # must not invent a false verdict for a predicate it has no
     # rule to disprove.
-    assert infer(fact_strs, "lab_eligible(R101, AI503)")["result"]["status_of_query"] == "unknown"
+    assert infer(fact_strs, "lab_eligible(R101, LAB501)")["result"]["status_of_query"] == "unknown"
     # A non-lab room cannot be lab-eligible even if eligible.
     assert infer(fact_strs, "lab_eligible(R101, AI501)")["result"]["status_of_query"] == "unknown"
 
 
 def test_needs_alternative_when_room_unavailable(fact_strs):
-    """Group 5 trigger: scheduled room LAB2 is unavailable."""
-    facts = fact_strs + ["scheduled_in(AI501, LAB2, MON_09)"]
+    """Group 5 trigger: scheduled room R303 is unavailable."""
+    facts = fact_strs + ["scheduled_in(AI501, R303, MON_09)"]
     out = infer(None, "needs_alternative(AI501)", facts=facts)
     assert out["result"]["status_of_query"] == "true"
 
@@ -263,7 +254,7 @@ def test_needs_alternative_when_room_unavailable(fact_strs):
 def test_eligible_rooms_helper_matches_run(dataset):
     facts, _ = dataset
     rooms = g.eligible_rooms_for_course("AI501", facts)
-    assert rooms == ["LAB1", "LAB3", "R101", "R103", "R105", "R107"]
+    assert rooms == ["LAB2", "LAB3", "R101", "R102", "R103", "R201", "R202", "R301", "R302"]
 
 
 def test_check_assignment_helper(dataset):
@@ -271,7 +262,7 @@ def test_check_assignment_helper(dataset):
     ok = g.check_assignment("AI501", "R101", "MON_09", facts)
     assert ok["eligible"] == "true"
     assert ok["lecturer_conflict"] == []
-    bad = g.check_assignment("AI501", "R102", "MON_09", facts)
+    bad = g.check_assignment("AI501", "R104", "MON_09", facts)
     assert bad["eligible"] == "false"
 
 
@@ -292,10 +283,9 @@ def test_facts_accept_group6_formats():
 
 def test_query_accepts_group6_arguments_format(fact_strs):
     """Group 6 query dicts use "arguments", not "args"."""
-    out = g.run({"request_id": "REQ-G6", "task": "infer_rules",
-                 "payload": {"facts": fact_strs,
-                             "query": {"predicate": "eligible_room",
-                                       "arguments": ["R101", "AI501"]}}})
+    out = g.run(build_request("infer_rules", {
+        "facts": fact_strs, "query": {"predicate": "eligible_room", "arguments": ["R101", "AI501"]},
+    }, "REQ-G6"))
     assert out["result"]["status_of_query"] == "true"
 
 
@@ -303,9 +293,9 @@ def test_group6_predicates_are_used(fact_strs):
     """The engine reasons with Group 6's own predicates."""
     assert infer(fact_strs, "has_capacity(R101, 40)")["result"]["status_of_query"] == "true"
     assert infer(fact_strs, 'room_status(R101, available)')["result"]["status_of_query"] == "true"
-    assert infer(fact_strs, 'room_status(LAB2, unavailable)')["result"]["status_of_query"] == "true"
+    assert infer(fact_strs, 'room_status(R303, unavailable)')["result"]["status_of_query"] == "true"
     assert infer(fact_strs, "accessible(R101, true)")["result"]["status_of_query"] == "true"
-    assert infer(fact_strs, "accessible(LAB2, false)")["result"]["status_of_query"] == "true"
+    assert infer(fact_strs, "accessible(R303, false)")["result"]["status_of_query"] == "true"
     # R11: eligible in a slot Group 6 records as available.
     assert infer(fact_strs, "eligible_in_slot(R101, AI501, MON_09)")["result"]["status_of_query"] == "true"
     # No available_at fact for TUE_09 -> unknown, not false.

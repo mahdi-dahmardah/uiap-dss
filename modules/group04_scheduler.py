@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from time import perf_counter
 
+from shared.contract_validation import is_non_empty_string, validate_request
+
 
 @dataclass(frozen=True)
 class Problem:
@@ -227,10 +229,12 @@ def run(input_data: dict) -> dict:
     """Handle the shared schedule_class request and response contract."""
     start = perf_counter()
     metrics = {"attempted_values": 0, "pruned_values": 0, "backtracks": 0}
+    request_id = input_data.get("request_id") if isinstance(input_data, dict) else None
+    request_id = request_id if is_non_empty_string(request_id) else None
 
     def response(status, explanation, assignments=None, error=None):
         return {
-            "request_id": input_data.get("request_id") if isinstance(input_data, dict) else None,
+            "request_id": request_id,
             "module": "group04_scheduler",
             "status": status,
             "result": {"assignments": assignments if assignments is not None else []},
@@ -239,8 +243,11 @@ def run(input_data: dict) -> dict:
             "error": error,
         }
 
+    errors = validate_request(input_data)
+    if errors:
+        return response("invalid_input", "The scheduling request is invalid.", error=" ".join(errors))
     try:
-        if not isinstance(input_data, dict) or input_data.get("task") != "schedule_class":
+        if input_data["task"] != "schedule_class":
             raise ValueError("Expected a schedule_class request.")
         payload = input_data["payload"]
         algorithm = payload.get("algorithm", "mrv_forward_checking")
@@ -282,5 +289,5 @@ def run(input_data: dict) -> dict:
     ]
     violations = _validate(problem, assignments)
     if violations:
-        return response("error", "The proposed timetable failed independent validation.", error=violations)
+        return response("error", "The proposed timetable failed independent validation.", error=" ".join(violations))
     return response("success", f"All {len(assignments)} sessions satisfy the scheduling constraints.", assignments)

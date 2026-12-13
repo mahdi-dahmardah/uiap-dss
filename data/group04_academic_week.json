@@ -1,6 +1,7 @@
 {
   "request_id": "GROUP04-ACADEMIC-WEEK",
   "task": "schedule_class",
+  "context": {"dataset_version": "1.0", "simulation": true},
   "payload": {
     "courses": [
       {"course_id": "CS101", "name": "Introduction to Computer Science", "lecturer_id": "L01", "enrollment": 61, "required_equipment": ["projector"], "sessions_per_week": 2},

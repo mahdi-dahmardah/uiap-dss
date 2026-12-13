@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from main import DATASET, evaluate, generate, make_request
+from group09.main import DATASET, evaluate, generate, make_request
 from modules import group09_temporal as g9
 
 

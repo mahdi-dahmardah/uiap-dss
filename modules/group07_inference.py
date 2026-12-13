@@ -84,6 +84,9 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from shared.contract_validation import is_non_empty_string, validate_request
+from shared.contracts import build_request, invalid_input_response
+
 MODULE_NAME = "group07_inference"
 VERSION = "1.0"
 
@@ -551,37 +554,18 @@ def load_default_dataset(base: Optional[Path] = None) -> Tuple[List[Atom], List[
 
 
 def load_g6_facts() -> Optional[List[Atom]]:
-    """Try Group 6's real module (modules/group06_knowledge.py).
+    """Use Group 6's facts and extend them with rule-specific entity facts."""
+    from modules.group06_knowledge import run as query_knowledge
 
-    Returns None when it is not present / not importable, so callers
-    fall back to the sample facts. Never raises for a missing G6.
-    """
-    try:
-        import importlib.util
-        candidates = [
-            Path(__file__).resolve().parent / "group06_knowledge.py",
-            Path(__file__).resolve().parent.parent / "modules" / "group06_knowledge.py",
-        ]
-        for path in candidates:
-            if path.exists():
-                spec = importlib.util.spec_from_file_location("group06_knowledge", path)
-                mod = importlib.util.module_from_spec(spec)  # type: ignore
-                spec.loader.exec_module(mod)  # type: ignore
-                if hasattr(mod, "run"):
-                    # Group 6 run(): task query_knowledge, payload
-                    # {"facts": [], "query": {"predicate", "arguments"}},
-                    # result["relationships"] = all exported facts.
-                    out = mod.run({"request_id": "G7-G6-PROBE", "task": "query_knowledge",
-                                   "payload": {"facts": [], "query": {"predicate": "teaches", "arguments": ["?lecturer", "?course"]}},
-                                   "context": {}})
-                    facts = load_facts(out)
-                    if facts:
-                        return facts
-                if hasattr(mod, "get_all_facts"):
-                    return load_facts(mod.get_all_facts())
+    result = query_knowledge(build_request("query_knowledge", {
+        "facts": [], "query": {"predicate": "teaches", "arguments": ["?lecturer", "?course"]},
+    }, "G7-G6-PROBE"))
+    if result["status"] != "success":
         return None
-    except Exception:
-        return None
+    entities = result["result"]["entities"]
+    explicit = load_facts(result)
+    facts = load_facts_from_data(entities["rooms"], entities["courses"], entities["lecturers"])
+    return list(dict.fromkeys(explicit + facts))
 
 
 # ---------------------------------------------------------------------------
@@ -964,19 +948,15 @@ class KnowledgeBase:
 # Shared interface: run(input_data)
 # ---------------------------------------------------------------------------
 
-def _error_response(request_id, message):
-    return {"request_id": request_id, "module": MODULE_NAME, "status": "error",
-            "result": {}, "explanation": message, "metrics": {"runtime_ms": 0.0},
-            "error": message}
-
-
 def run(input_data: dict) -> dict:
     """Shared module entry point (Section 6 of the project document)."""
     started = time.perf_counter()
-    if not isinstance(input_data, dict):
-        return _error_response("UNKNOWN", "input_data must be a dict")
-    request_id = str(input_data.get("request_id", "REQ-G7-001"))
-    task = input_data.get("task", "infer_rules")
+    request_id = input_data.get("request_id") if isinstance(input_data, dict) else None
+    request_id = request_id if is_non_empty_string(request_id) else None
+    errors = validate_request(input_data)
+    if errors:
+        return invalid_input_response(request_id, MODULE_NAME, " ".join(errors))
+    task = input_data["task"]
     if task not in ("infer_rules", "infer", "check_rules"):
         return {"request_id": request_id, "module": MODULE_NAME, "status": "invalid_input",
                 "result": {}, "explanation": f"Unsupported task {task!r} for {MODULE_NAME}. Supported task: infer_rules.",
@@ -1085,9 +1065,11 @@ def eligible_rooms_for_course(course_id: str, facts: Optional[List[Atom]] = None
     """Rooms Group 4 may use for `course_id`, via run() — not a shortcut."""
     if facts is None:
         facts, _ = load_default_dataset()
-    out = run({"request_id": f"G7-ELIG-{course_id}", "task": "infer_rules",
-               "payload": {"facts": [format_atom(f) for f in facts],
-                           "query": f"eligible_room(?R, {course_id})", "method": "both"}})
+    payload = {"facts": [format_atom(f) for f in facts],
+               "query": f"eligible_room(?R, {course_id})", "method": "both"}
+    if rules is not None:
+        payload["rules"] = rules
+    out = run(build_request("infer_rules", payload, request_id=f"G7-ELIG-{course_id}"))
     return sorted({b["?R"] for b in out["result"].get("bindings", []) if "?R" in b})
 
 
@@ -1101,13 +1083,14 @@ def check_assignment(course_id: str, room_id: str, slot_id: str,
     if facts is None:
         facts, _ = load_default_dataset()
     fact_strs = [format_atom(f) for f in facts]
-    elig = run({"request_id": "G7-CHECK", "task": "infer_rules",
-                "payload": {"facts": fact_strs,
-                            "query": f"eligible_room({room_id}, {course_id})"}})
+    elig = run(build_request("infer_rules", {
+        "facts": fact_strs, "query": f"eligible_room({room_id}, {course_id})",
+    }, "G7-CHECK"))
     # Lecturer conflict in this slot: ask for any lecturer in conflict.
-    conflict = run({"request_id": "G7-CHECK2", "task": "infer_rules",
-                    "payload": {"facts": fact_strs + [f"scheduled({course_id}, {slot_id})"],
-                                "query": f"lecturer_conflict(?L, {slot_id})"}})
+    conflict = run(build_request("infer_rules", {
+        "facts": fact_strs + [f"scheduled({course_id}, {slot_id})"],
+        "query": f"lecturer_conflict(?L, {slot_id})",
+    }, "G7-CHECK2"))
     return {"course_id": course_id, "room_id": room_id, "slot_id": slot_id,
             "eligible": elig["result"].get("status_of_query"),
             "eligibility_proof": elig["result"].get("proof_trace", []),
@@ -1119,6 +1102,7 @@ if __name__ == "__main__":
     import sys
     query = sys.argv[1] if len(sys.argv) > 1 else "eligible_room(R101, AI501)"
     facts, rules = load_default_dataset()
-    print(json.dumps(run({"request_id": "REQ-DEMO", "task": "infer_rules",
-                          "payload": {"facts": [format_atom(f) for f in facts],
-                                      "query": query}}), indent=2, ensure_ascii=False))
+    request = build_request("infer_rules", {
+        "facts": [format_atom(f) for f in facts], "query": query,
+    }, "REQ-DEMO")
+    print(json.dumps(run(request), indent=2, ensure_ascii=False))

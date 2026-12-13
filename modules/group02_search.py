@@ -5,11 +5,16 @@ import heapq
 
 from collections import deque
 from itertools import count
+from pathlib import Path
+from time import perf_counter
 
-#Implement the graph representation
+from shared.contract_validation import is_non_empty_string, validate_request
+from shared.contracts import error_response, invalid_input_response, no_solution_response, success_response
 
+MODULE = "group02_search"
+GRAPH_PATH = Path(__file__).resolve().parents[1] / "data" / "campus_graph.json"
 
-import json
+# Implement the graph representation
 
 def load_graph(filename):
     with open(filename, "r", encoding="utf-8") as file:
@@ -211,10 +216,20 @@ def astar(graph, coordinates, start, goal, blocked_edges=None):
     if start not in coordinates or goal not in coordinates:
         raise ValueError("Missing coordinates")
 
+    # Edge costs can be in units other than coordinate distance. A conservative
+    # global scaling keeps the estimate admissible on every directed edge.
+    edge_ratios = [
+        cost / distance
+        for node, edges in graph.items()
+        for neighbor, cost in edges
+        if (distance := heuristic(coordinates, node, neighbor)) > 0
+    ]
+    scale = min(edge_ratios, default=0.0)
+
     tie = count()
 
     frontier = [
-        (heuristic(coordinates, start, goal),
+        (scale * heuristic(coordinates, start, goal),
          next(tie), 0, start)
     ]
 
@@ -257,7 +272,7 @@ def astar(graph, coordinates, start, goal, blocked_edges=None):
                 best_cost[neighbor] = new_cost
                 parent[neighbor] = current
 
-                h = heuristic(coordinates, neighbor, goal)
+                h = scale * heuristic(coordinates, neighbor, goal)
 
                 new_f = new_cost + h
 
@@ -275,9 +290,62 @@ def astar(graph, coordinates, start, goal, blocked_edges=None):
 
 
 
+def run(input_data: dict) -> dict:
+    """Handle the common find_route request."""
+    start_time = perf_counter()
+    request_id = input_data.get("request_id") if isinstance(input_data, dict) else None
+    request_id = request_id if is_non_empty_string(request_id) else None
+    errors = validate_request(input_data)
+    if errors:
+        return invalid_input_response(request_id, MODULE, " ".join(errors))
+
+    try:
+        if input_data["task"] != "find_route":
+            raise ValueError("Supported task: find_route.")
+        payload = input_data["payload"]
+        start, goal, algorithm, raw_edges = (
+            payload.get(key) for key in ("start", "goal", "algorithm", "blocked_edges")
+        )
+        if not all(is_non_empty_string(x) for x in (start, goal, algorithm)):
+            raise ValueError("start, goal, and algorithm must be non-empty strings.")
+        algorithm = algorithm.strip().lower()
+        if algorithm == "a*":
+            algorithm = "astar"
+        if algorithm not in ("bfs", "ucs", "astar"):
+            raise ValueError("algorithm must be bfs, ucs, or astar.")
+        if not isinstance(raw_edges, list):
+            raise ValueError("blocked_edges must be a list of node pairs.")
+        graph, coordinates, _ = load_graph(GRAPH_PATH)
+        blocked = set()
+        for edge in raw_edges:
+            if isinstance(edge, dict):
+                edge = [edge.get("source"), edge.get("target")]
+            if (not isinstance(edge, (list, tuple)) or len(edge) != 2
+                    or not all(isinstance(node, str) and node in graph for node in edge)):
+                raise ValueError("Every blocked edge must have two known campus nodes.")
+            blocked.add(frozenset(edge))
+        if algorithm == "astar":
+            answer = astar(graph, coordinates, start, goal, blocked)
+        else:
+            solver = {"bfs": bfs, "ucs": ucs}[algorithm]
+            answer = solver(graph, start, goal, blocked)
+    except ValueError as exc:
+        return invalid_input_response(request_id, MODULE, str(exc))
+    except (OSError, KeyError, TypeError) as exc:
+        return error_response(request_id, MODULE, f"Campus graph could not be used: {exc}")
+
+    metrics = {"runtime_ms": round((perf_counter() - start_time) * 1000, 3),
+               "expanded_nodes": answer["expanded_nodes"]}
+    result = {key: answer[key] for key in ("path", "total_cost", "expanded_nodes")}
+    result["algorithm"] = algorithm
+    if answer["status"] == "no_solution":
+        return no_solution_response(request_id, MODULE, "No open route connects the two locations.", result, metrics)
+    return success_response(request_id, MODULE, result, f"Route found with {algorithm}.", metrics)
+
+
 if __name__ == "__main__":
 
-    graph, coordinates, names = load_graph("data/campus_graph.json")
+    graph, coordinates, names = load_graph(GRAPH_PATH)
 
     print(graph)
     print(coordinates)

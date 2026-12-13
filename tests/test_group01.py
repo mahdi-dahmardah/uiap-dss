@@ -20,7 +20,8 @@ def test_valid_route_request_dispatches_to_group02():
     assert response["status"] == "success"
     assert response["module"] == "group01_controller"
     assert response["result"]["selected_module"] == "group02_search"
-    assert response["result"]["module_result"]["mock"] is True
+    assert response["result"]["module_result"]["path"][0] == "Gate"
+    assert response["result"]["module_result"]["path"][-1] == "Library"
     assert response["result"]["task_executed"] is True
     assert validate_response(
         response,
@@ -39,8 +40,10 @@ def test_scheduling_request_runs_multi_module_workflow():
     response = group01_controller.run(request)
 
     assert response["status"] == "success"
-    assert response["result"]["mock"] is True
+    assert not any(entry["mock"] for entry in response["result"]["execution_trace"])
     assert [entry["module"] for entry in response["result"]["execution_trace"]] == [
+        "group06_knowledge",
+        "group07_inference",
         "group04_scheduler",
         "group03_optimizer",
         "group10_utility",

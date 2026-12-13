@@ -30,36 +30,33 @@ The University Intelligent Academic Planning and Decision Support System is an i
 - Pytest
 - Git
 
-## Installation
+## Run the integrated system
 
-Create and activate a Python virtual environment, then install the required dependencies using:
+Use Python 3.11 or later. From the repository root:
 
-```bash
+```sh
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
-```
-
-## Running the Application
-
-```bash
 python main.py
+python -m pytest -q
 ```
 
-## Running Tests
+On Windows, activate the environment with `.venv\Scripts\Activate.ps1`.
+`python main.py` runs the three assignment scenarios and prints the real
+module trace. Use `--scenario A`, `--scenario B`, or `--scenario C` to run
+one example. Add `--json` for complete responses, or `--request PATH` for a
+separate request matching the shared contract.
 
-```bash
-python -m pytest -v
-```
+| Scenario | Input | Verified outcome |
+| --- | --- | --- |
+| A | Schedule AI501 for 30 students with a projector | A ranked, conflict-free timetable |
+| B | R103 closes during AI501's MON_09 session | A conditional plan with simulated approval and denial |
+| C | Two courses request LAB1 and lecturer L02 must cross buildings | Separate lab slots and a route within the time gap |
 
-## Development Status
-
-The project is currently under development.
-
-- **Phase 1:** Development environment setup.
-- **Phase 2:** Project foundation and modular architecture.
-- **Phase 3:** Independent development of AI modules.
-- **Phase 4:** Shared communication contract integration and module coordination.
-
-Group 4's scheduler and Group 6's knowledge representation modules have been implemented independently. The remaining project modules and fully integrated multi-module workflows are under development.
+The [example requests](data/integration_scenarios.json) use the shared synthetic
+dataset. See the [integration guide](docs/INTEGRATION.md) for data handoffs,
+request variations, and checks.
 
 ---
 
@@ -87,7 +84,7 @@ Slots can be IDs or objects with a `slot_id`. A fixed record can specify a room,
 
 The payload accepts Group 6 course and room records and optional lecturer records. Rooms and lecturers can specify `available_slots`.
 
-Group 7 can pass proven room exclusions as `ineligible_room_pairs` records with `course_id` and `room_id`. This field contains explicit exclusions only. Live Group 6 and Group 7 calls await those modules' implementations.
+Group 7 can pass proven room exclusions as `ineligible_room_pairs` records with `course_id` and `room_id`. The integrated controller uses Group 6 facts and Group 7 eligibility checks to build the Group 4 problem.
 
 Groups 3 and 10 can consume `result.assignments`, whose rows carry `course_id`, `session_number`, `room_id`, and `slot_id`.
 
@@ -206,15 +203,10 @@ The schema, query syntax, integration contract, limitations, and contribution re
 
 ## Dataset and Knowledge Base
 
-The seven shared JSON files now contain a deterministic fictional dataset.
-
-Run the following command to regenerate them and the corresponding Group 6 facts:
-
-```bash
-python data/generate_synthetic.py
-```
-
-The ten rules in `data/rules.json` are descriptive policy records for the still-unimplemented Group 7 engine.
+The knowledge base derives facts from the canonical shared JSON files at runtime.
+The optional command `python data/generate_synthetic.py` exports a standalone
+`data/knowledge_facts.json` snapshot. Running the generator preserves the shared
+room, course, lecturer, slot, observation, rule and graph files.
 
 ## Example Payload
 
@@ -238,11 +230,6 @@ The ten rules in `data/rules.json` are descriptive policy records for the still-
 
 ---
 
-## Future Development
-
-The remaining AI modules, integration between intelligent agents, and multi-step academic planning workflows will be developed in subsequent phases.
-
-The project aims to provide an integrated intelligent decision-support system for university academic planning and management.
 ## Group 5: Automated Academic Contingency Planner
 
 The planner responds to a disrupted class by simulating approved recovery actions.
@@ -264,8 +251,8 @@ records. Group 4 candidate rows and the Group 10 preference order are stored in 
 offline fixture `data/group05_room_closure.json`. The demo replays both possible
 reservation outcomes and checks each transition and final state. A separate
 cross-branch check passed real Group 4 scheduler rows to Group 5 in the same
-scenario. Group 1's current controller still needs to connect the workflow, and
-Group 10's module is pending.
+scenario. The integrated `room_closed` workflow calls the real G4, G7, G8, G9, G10
+and G5 modules and replays both reservation outcomes.
 
 ### Request format
 
@@ -307,6 +294,5 @@ reachable graph and requires every outcome to make progress under the returned
 policy. A retry that could fail indefinitely is therefore insufficient.
 Unexpected observations require updated facts and a new planning request.
 
-The Group 5 suite includes all five assignment cases. The full repository suite
-also has pre-existing Group 6/shared dataset failures on this baseline. The
-Group 5 test and demonstration output is in `reports/group05_run_log.txt`.
+The Group 5 suite includes all five assignment cases. The historical module log is in `reports/group05_run_log.txt`. The integrated
+suite also verifies the current shared dataset and the complete closure workflow.

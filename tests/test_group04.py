@@ -46,8 +46,9 @@ class TestScheduler(TestCase):
         response = dispatch(request)
         self.assertEqual(response["status"], "success")
         self.assertEqual(response["request_id"], request["request_id"])
-        self.assertEqual(response["module"], "group04_scheduler")
-        assignments = response["result"]["assignments"]
+        self.assertEqual(response["module"], "group01_controller")
+        self.assertEqual(response["result"]["selected_module"], "group04_scheduler")
+        assignments = response["result"]["module_result"]["assignments"]
         self.assertEqual(len(assignments), 4)
         self.assertEqual(validate_timetable(request["payload"], assignments), [])
         self.assertEqual(assignments[-1]["slot_id"], "MON_09")

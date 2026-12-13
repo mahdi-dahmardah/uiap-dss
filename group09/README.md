@@ -4,15 +4,15 @@ Group 9's Hidden Markov Model (HMM) estimates the current status of a room from 
 
 ## Run on Windows
 
-Open PowerShell in this folder. Use Python 3.11 or newer. If your installation does not expose the `py` launcher, use `python` in the first command.
+Open PowerShell in the repository root. Use Python 3.11 or newer. If your installation does not expose the `py` launcher, use `python` in the first command.
 
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe main.py
-.\.venv\Scripts\python.exe main.py --request examples/predict_status.json
-.\.venv\Scripts\python.exe main.py --evaluate
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m group09.main
+.\.venv\Scripts\python.exe -m group09.main --request group09/examples/predict_status.json
+.\.venv\Scripts\python.exe -m group09.main --evaluate
+.\.venv\Scripts\python.exe -m pytest -q group09/tests
 ```
 
 On macOS/Linux, create the environment with `python3 -m venv .venv` and use `.venv/bin/python` for the remaining commands. Once dependencies are installed, the demo, tests, data generation and evaluation run offline. To regenerate the bundled sequence, run `main.py --generate` with the same interpreter.
@@ -32,7 +32,7 @@ Group 1 dispatches `predict_status` to `modules.group09_temporal.run(input_data)
 
 Matrix rows identify the state you start in and columns identify the destination state, both in this order: Available, Occupied, Unavailable. For emissions, the columns are ReportedFree, ReportedBusy and FaultReported. The model file supplies the prior, emission probabilities, version, and the reference transition matrix used by the demo and data generator. The request supplies the transition matrix actually used for each prediction. The result version identifies the bundled prior and emission configuration.
 
-Check the response status before using the result. Group 10 reads `response["result"]["next_state_probabilities"]["Available"]` for the matching room and following timeslot. Keep Group 8's evidence-conditioned estimate and Group 9's temporal forecast separately labeled. Any fusion requires an agreed probabilistic model. The local compatibility test simulates the Group 10 field read. Full Scenario B requires the central repository, shared data and actual modules.
+Check the response status before using the result. Group 10 reads `response["result"]["next_state_probabilities"]["Available"]` for the matching room and following timeslot. Keep Group 8's evidence-conditioned estimate and Group 9's temporal forecast separately labeled. Any fusion requires an agreed probabilistic model. The local compatibility test simulates the Group 10 field read. Run `python main.py --scenario B` from the repository root for the integrated workflow.
 
 ## Baseline evaluation
 

@@ -26,7 +26,7 @@ def main():
         result = run(request)
         if result["status"] != "success":
             raise SystemExit(json.dumps(result, indent=2))
-        violations = validate_timetable(request["payload"], result["result"]["assignments"])
+        violations = validate_timetable(request["payload"], result["result"]["module_result"]["assignments"])
         if violations:
             raise SystemExit("\n".join(violations))
         results.append(result)
