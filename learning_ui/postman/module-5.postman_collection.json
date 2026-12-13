@@ -1,0 +1,490 @@
+{
+  "info": {
+    "name": "UIAP-DSS — Module 5 Classroom Recovery",
+    "description": "Local API checks for Group 5. The workshop uses synthetic classroom data. No Postman account or key is required to run the requests locally.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8766",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"HTTP 200 with JSON\", function () {",
+          "  pm.response.to.have.status(200);",
+          "  pm.response.to.be.json;",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Projector failure / certain replacement",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/workshop/AI501/projector?certain=1&backup=0",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "workshop",
+            "AI501",
+            "projector"
+          ],
+          "query": [
+            {
+              "key": "certain",
+              "value": "1"
+            },
+            {
+              "key": "backup",
+              "value": "0"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const result = pm.response.json();",
+              "pm.test(\"bfs returns a plan with at most 2 actions\", function () {",
+              "  pm.expect(result.status).to.equal(\"success\");",
+              "  pm.expect(result.algorithm).to.equal(\"bfs\");",
+              "  pm.expect(result.max_steps).to.equal(2);",
+              "  pm.expect(result.policy).to.be.an(\"object\");",
+              "});",
+              "function walk(observed) {",
+              "  const policy = result.policy;",
+              "  let node = policy.nodes[policy.start];",
+              "  const actions = [];",
+              "  const outcomes = [];",
+              "  while (!node.goal && actions.length < 10) {",
+              "    const choices = Object.keys(node.outcomes);",
+              "    const outcome = choices.length === 1 ? choices[0] : observed;",
+              "    actions.push(node.action);",
+              "    outcomes.push(outcome);",
+              "    node = policy.nodes[node.outcomes[outcome]];",
+              "  }",
+              "  return { node, actions, outcomes };",
+              "}",
+              "pm.test(\"The lesson continues in the same room using a spare\", function () {",
+              "  const route = walk();",
+              "  pm.expect(route.actions).to.eql([\"request_portable\", \"continue_projector\"]);",
+              "  pm.expect(route.node.goal).to.be.true;",
+              "  pm.expect(route.node.state.room_id).to.equal(\"R103\");",
+              "  pm.expect(route.node.state.projector_ready).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Projector failure / two outcomes",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/workshop/AI501/projector?certain=0&backup=1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "workshop",
+            "AI501",
+            "projector"
+          ],
+          "query": [
+            {
+              "key": "certain",
+              "value": "0"
+            },
+            {
+              "key": "backup",
+              "value": "1"
+            }
+          ]
+        },
+        "description": "Run this request first for a walkthrough. In Params, certain=0 allows both outcomes and backup=1 provides printed handouts. Select Send, then Visualize in the response to see both paths, or Pretty/JSON to inspect the raw response."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const result = pm.response.json();",
+              "pm.test(\"and_or returns a plan with at most 3 actions\", function () {",
+              "  pm.expect(result.status).to.equal(\"success\");",
+              "  pm.expect(result.algorithm).to.equal(\"and_or\");",
+              "  pm.expect(result.max_steps).to.equal(3);",
+              "  pm.expect(result.policy).to.be.an(\"object\");",
+              "});",
+              "function walk(observed) {",
+              "  const policy = result.policy;",
+              "  let node = policy.nodes[policy.start];",
+              "  const actions = [];",
+              "  const outcomes = [];",
+              "  while (!node.goal && actions.length < 10) {",
+              "    const choices = Object.keys(node.outcomes);",
+              "    const outcome = choices.length === 1 ? choices[0] : observed;",
+              "    actions.push(node.action);",
+              "    outcomes.push(outcome);",
+              "    node = policy.nodes[node.outcomes[outcome]];",
+              "  }",
+              "  return { node, actions, outcomes };",
+              "}",
+              "pm.test(\"Approval uses the spare and denial uses handouts\", function () {",
+              "  const approved = walk(\"approved\");",
+              "  const denied = walk(\"denied\");",
+              "  pm.expect(approved.actions).to.eql([\"request_portable\", \"continue_projector\"]);",
+              "  pm.expect(denied.actions).to.eql([\"request_portable\", \"distribute_handouts\", \"continue_handouts\"]);",
+              "  pm.expect(approved.outcomes).to.include(\"approved\");",
+              "  pm.expect(denied.outcomes).to.include(\"denied\");",
+              "  pm.expect(approved.node.goal && denied.node.goal).to.be.true;",
+              "  pm.expect(approved.node.state.projector_ready).to.be.true;",
+              "  pm.expect(denied.node.state.handouts_distributed).to.be.true;",
+              "  pm.expect(denied.node.state.room_id).to.equal(\"R103\");",
+              "});",
+              "if (result.status === \"success\" && pm.visualizer) {",
+              "  const names = {",
+              "    request_portable: \"Request a portable projector\",",
+              "    continue_projector: \"Continue the lesson using the projector\",",
+              "    distribute_handouts: \"Distribute printed handouts\",",
+              "    continue_handouts: \"Continue the lesson using the handouts\"",
+              "  };",
+              "  function branch(label, outcome) {",
+              "    const route = walk(outcome);",
+              "    return {",
+              "      label,",
+              "      steps: route.actions.map(action => names[action] || action),",
+              "      room: route.node.state.room_id,",
+              "      goal: route.node.goal ? \"The lesson can continue\" : \"The goal was not reached\"",
+              "    };",
+              "  }",
+              "",
+              "  const template = `",
+              "  <style>",
+              "    body {font-family:system-ui,sans-serif; color:#162d34; background:#f6f8f5; margin:0; padding:24px}",
+              "    main {max-width:800px; margin:auto}",
+              "    section {background:white; border:1px solid #cadbd5; border-radius:10px; margin:16px 0; padding:16px 20px}",
+              "    h1,h2,h3,p {margin:0 0 8px} h1 {font-size:24px} h2 {font-size:18px} h3 {font-size:16px}",
+              "    code {background:#edf4f0; border-radius:4px; padding:2px 4px; overflow-wrap:anywhere}",
+              "    li {margin:6px 0} article {border-top:1px solid #cadbd5; margin-top:12px; padding-top:12px}",
+              "  </style>",
+              "  <main>",
+              "    <h1>Module 5: Projector failure</h1>",
+              "    <section><h2>1. Request input</h2>",
+              "      <p><code>{{method}} {{url}}</code></p>",
+              "      <ul><li><code>AI501</code> selects the class.</li>",
+              "      <li><code>projector</code> simulates a broken projector.</li>",
+              "      <li><code>certain={{certain}}</code> means the spare request may be approved or denied.</li>",
+              "      <li><code>backup={{backup}}</code> means printed handouts are available.</li></ul>",
+              "    </section>",
+              "    <section><h2>2. Planner response</h2>",
+              "      <p><code>status: {{status}}</code> <code>algorithm: {{algorithm}}</code> <code>max_steps: {{maxSteps}}</code></p>",
+              "      <p>Initial room: <code>{{initialRoom}}</code>. The lesson is paused.</p>",
+              "      {{#each paths}}",
+              "      <article><h3>{{label}}</h3>",
+              "        <ol>{{#each steps}}<li>{{this}}</li>{{/each}}</ol>",
+              "        <p>{{goal}} in room <code>{{room}}</code>.</p>",
+              "      </article>",
+              "      {{/each}}",
+              "    </section>",
+              "  </main>`;",
+              "  pm.visualizer.set(template, {",
+              "    method: pm.request.method,",
+              "    url: pm.variables.replaceIn(pm.request.url.toString()),",
+              "    certain: pm.request.url.query.get(\"certain\"),",
+              "    backup: pm.request.url.query.get(\"backup\"),",
+              "    status: result.status,",
+              "    algorithm: result.algorithm,",
+              "    maxSteps: result.max_steps,",
+              "    initialRoom: result.initial.room_id,",
+              "    paths: [branch(\"Spare approved\", \"approved\"), branch(\"Spare denied\", \"denied\")]",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Saved example — approval and denial",
+          "originalRequest": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/workshop/AI501/projector?certain=0&backup=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "workshop",
+                "AI501",
+                "projector"
+              ],
+              "query": [
+                {
+                  "key": "certain",
+                  "value": "0"
+                },
+                {
+                  "key": "backup",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Run this request first for a walkthrough. In Params, certain=0 allows both outcomes and backup=1 provides printed handouts. Select Send, then Visualize in the response to see both paths, or Pretty/JSON to inspect the raw response."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"algorithm\": \"and_or\",\n  \"initial\": {\n    \"room_id\": \"R103\",\n    \"projector_ready\": false,\n    \"portable_requested\": \"pending\",\n    \"handouts_ready\": true,\n    \"handouts_distributed\": false,\n    \"class_can_proceed\": false\n  },\n  \"policy\": {\n    \"start\": \"S0\",\n    \"nodes\": {\n      \"S0\": {\n        \"state\": {\n          \"room_id\": \"R103\",\n          \"projector_ready\": false,\n          \"portable_requested\": \"pending\",\n          \"handouts_ready\": true,\n          \"handouts_distributed\": false,\n          \"class_can_proceed\": false\n        },\n        \"goal\": false,\n        \"action\": \"request_portable\",\n        \"outcomes\": {\n          \"approved\": \"S1\",\n          \"denied\": \"S2\"\n        }\n      },\n      \"S1\": {\n        \"state\": {\n          \"room_id\": \"R103\",\n          \"projector_ready\": true,\n          \"portable_requested\": \"approved\",\n          \"handouts_ready\": true,\n          \"handouts_distributed\": false,\n          \"class_can_proceed\": false\n        },\n        \"goal\": false,\n        \"action\": \"continue_projector\",\n        \"outcomes\": {\n          \"completed\": \"S3\"\n        }\n      },\n      \"S2\": {\n        \"state\": {\n          \"room_id\": \"R103\",\n          \"projector_ready\": false,\n          \"portable_requested\": \"denied\",\n          \"handouts_ready\": true,\n          \"handouts_distributed\": false,\n          \"class_can_proceed\": false\n        },\n        \"goal\": false,\n        \"action\": \"distribute_handouts\",\n        \"outcomes\": {\n          \"completed\": \"S4\"\n        }\n      },\n      \"S3\": {\n        \"state\": {\n          \"room_id\": \"R103\",\n          \"projector_ready\": true,\n          \"portable_requested\": \"approved\",\n          \"handouts_ready\": true,\n          \"handouts_distributed\": false,\n          \"class_can_proceed\": true\n        },\n        \"goal\": true,\n        \"action\": null,\n        \"outcomes\": {}\n      },\n      \"S4\": {\n        \"state\": {\n          \"room_id\": \"R103\",\n          \"projector_ready\": false,\n          \"portable_requested\": \"denied\",\n          \"handouts_ready\": true,\n          \"handouts_distributed\": true,\n          \"class_can_proceed\": false\n        },\n        \"goal\": false,\n        \"action\": \"continue_handouts\",\n        \"outcomes\": {\n          \"completed\": \"S5\"\n        }\n      },\n      \"S5\": {\n        \"state\": {\n          \"room_id\": \"R103\",\n          \"projector_ready\": false,\n          \"portable_requested\": \"denied\",\n          \"handouts_ready\": true,\n          \"handouts_distributed\": true,\n          \"class_can_proceed\": true\n        },\n        \"goal\": true,\n        \"action\": null,\n        \"outcomes\": {}\n      }\n    }\n  },\n  \"max_steps\": 3\n}"
+        }
+      ]
+    },
+    {
+      "name": "Projector failure / no handouts",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/workshop/AI501/projector?certain=0&backup=0",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "workshop",
+            "AI501",
+            "projector"
+          ],
+          "query": [
+            {
+              "key": "certain",
+              "value": "0"
+            },
+            {
+              "key": "backup",
+              "value": "0"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const result = pm.response.json();",
+              "pm.test(\"No guaranteed plan without a fallback\", function () {",
+              "  pm.expect(result.status).to.equal(\"no_solution\");",
+              "  pm.expect(result.algorithm).to.equal(\"and_or\");",
+              "  pm.expect(result.policy).to.equal(null);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Room closure / certain reservation",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/workshop/AI501/room?certain=1&backup=0",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "workshop",
+            "AI501",
+            "room"
+          ],
+          "query": [
+            {
+              "key": "certain",
+              "value": "1"
+            },
+            {
+              "key": "backup",
+              "value": "0"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const result = pm.response.json();",
+              "pm.test(\"bfs returns a plan with at most 3 actions\", function () {",
+              "  pm.expect(result.status).to.equal(\"success\");",
+              "  pm.expect(result.algorithm).to.equal(\"bfs\");",
+              "  pm.expect(result.max_steps).to.equal(3);",
+              "  pm.expect(result.policy).to.be.an(\"object\");",
+              "});",
+              "function walk(observed) {",
+              "  const policy = result.policy;",
+              "  let node = policy.nodes[policy.start];",
+              "  const actions = [];",
+              "  const outcomes = [];",
+              "  while (!node.goal && actions.length < 10) {",
+              "    const choices = Object.keys(node.outcomes);",
+              "    const outcome = choices.length === 1 ? choices[0] : observed;",
+              "    actions.push(node.action);",
+              "    outcomes.push(outcome);",
+              "    node = policy.nodes[node.outcomes[outcome]];",
+              "  }",
+              "  return { node, actions, outcomes };",
+              "}",
+              "pm.test(\"The lesson moves out of the closed room\", function () {",
+              "  const route = walk();",
+              "  pm.expect(route.actions[0]).to.equal(\"confirm_closure\");",
+              "  pm.expect(route.node.goal).to.be.true;",
+              "  pm.expect(route.node.state.room_id).to.equal(\"R101\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Room closure / two outcomes",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/workshop/AI501/room?certain=0&backup=1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "workshop",
+            "AI501",
+            "room"
+          ],
+          "query": [
+            {
+              "key": "certain",
+              "value": "0"
+            },
+            {
+              "key": "backup",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const result = pm.response.json();",
+              "pm.test(\"and_or returns a plan with at most 4 actions\", function () {",
+              "  pm.expect(result.status).to.equal(\"success\");",
+              "  pm.expect(result.algorithm).to.equal(\"and_or\");",
+              "  pm.expect(result.max_steps).to.equal(4);",
+              "  pm.expect(result.policy).to.be.an(\"object\");",
+              "});",
+              "function walk(observed) {",
+              "  const policy = result.policy;",
+              "  let node = policy.nodes[policy.start];",
+              "  const actions = [];",
+              "  const outcomes = [];",
+              "  while (!node.goal && actions.length < 10) {",
+              "    const choices = Object.keys(node.outcomes);",
+              "    const outcome = choices.length === 1 ? choices[0] : observed;",
+              "    actions.push(node.action);",
+              "    outcomes.push(outcome);",
+              "    node = policy.nodes[node.outcomes[outcome]];",
+              "  }",
+              "  return { node, actions, outcomes };",
+              "}",
+              "pm.test(\"Approval and denial reach different eligible rooms\", function () {",
+              "  const approved = walk(\"approved\");",
+              "  const denied = walk(\"denied\");",
+              "  pm.expect(approved.node.goal && denied.node.goal).to.be.true;",
+              "  pm.expect(approved.outcomes).to.include(\"approved\");",
+              "  pm.expect(denied.outcomes).to.include(\"denied\");",
+              "  pm.expect(approved.node.state.room_id).to.equal(\"R102\");",
+              "  pm.expect(denied.node.state.room_id).to.equal(\"R101\");",
+              "  pm.expect(denied.actions).to.include(\"reserve_R101\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Room closure / no backup room",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/workshop/AI501/room?certain=0&backup=0",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "workshop",
+            "AI501",
+            "room"
+          ],
+          "query": [
+            {
+              "key": "certain",
+              "value": "0"
+            },
+            {
+              "key": "backup",
+              "value": "0"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const result = pm.response.json();",
+              "pm.test(\"No guaranteed plan without a fallback\", function () {",
+              "  pm.expect(result.status).to.equal(\"no_solution\");",
+              "  pm.expect(result.algorithm).to.equal(\"and_or\");",
+              "  pm.expect(result.policy).to.equal(null);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

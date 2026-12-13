@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom Workshop | UIAP-DSS</title>
+  <link rel="stylesheet" href="/workshop.css">
+  <script src="/workshop.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/workshop"><span class="brand-mark" aria-hidden="true">5</span><span>Classroom Lab <bdi>UIAP-DSS</bdi></span></a>
+      <nav aria-label="Project pages"><a href="/#group-0">Full System</a><a href="/#group-5">Group 5 Lesson</a></nav>
+    </div>
+  </header>
+  <main class="shell">
+    <header class="intro">
+      <p class="eyebrow">Group 5 Workshop</p>
+      <h1>Classroom Recovery Workshop</h1>
+      <p>Choose a class, simulate a projector failure or room closure, and see how the lesson can continue.</p>
+    </header>
+
+    <p id="load-message" role="status">Loading classes…</p>
+    <div id="exercise" hidden>
+      <section class="choose" aria-labelledby="classes-title">
+        <h2 id="classes-title"><span class="stage">1</span> Choose a class</h2>
+        <div id="classes" class="classes" role="group" aria-labelledby="classes-title"></div>
+      </section>
+
+      <div class="workspace">
+        <section class="panel scene" aria-labelledby="scene-title">
+          <div class="panel-heading">
+            <div><h2 id="scene-title">Classroom and equipment</h2><p id="class-meta"></p></div>
+            <span class="chip" id="class-status"></span>
+          </div>
+          <div id="room-view" class="room-view">
+            <div class="room-title"><strong>Room <bdi id="room-number"></bdi></strong><span id="room-status"></span></div>
+            <div class="floor" aria-hidden="true">
+              <div class="wall-board"><i></i><i></i><i></i></div>
+              <div id="projector-drawing" class="projector-drawing"><i></i></div>
+              <div class="desks"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <span class="door"></span>
+            </div>
+            <div class="resources" id="resources"></div>
+          </div>
+          <p id="recovered-room" class="room-change" hidden></p>
+        </section>
+
+        <section class="panel controls" aria-labelledby="disruption-title">
+          <div class="panel-heading">
+            <div><h2 id="disruption-title"><span class="stage">2</span> Simulate a disruption</h2><p>Your choices affect only this simulation.</p></div>
+          </div>
+          <div class="triggers">
+            <button type="button" id="break-projector" class="trigger"><span class="trigger-icon" aria-hidden="true">!</span><span><strong>Simulate projector failure</strong><small>Take the room projector out of service</small></span></button>
+            <button type="button" id="close-room" class="trigger"><span class="trigger-icon door-icon" aria-hidden="true"></span><span><strong>Close the classroom</strong><small>Move the class to another room</small></span></button>
+          </div>
+          <details class="settings" id="settings">
+            <summary>Booking and backup settings</summary>
+            <label><input type="checkbox" id="certain"> Guarantee approval of the replacement request</label>
+            <label><input type="checkbox" id="backup" checked> Provide handouts or a backup room</label>
+          </details>
+          <div class="plan" aria-labelledby="plan-title">
+            <div class="plan-heading">
+              <h2 id="plan-title"><span class="stage">3</span> Resume the lesson</h2>
+              <span id="method" class="method" dir="ltr" hidden></span>
+            </div>
+            <div id="next" aria-live="polite"></div>
+            <div id="step-buttons" class="step-buttons"></div>
+            <button id="reset" class="text-button" type="button" hidden>Start over</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel log" aria-labelledby="log-title">
+        <div class="panel-heading"><div><h2 id="log-title">Completed steps</h2><p>See how each choice changed the classroom state.</p></div></div>
+        <ol id="history"></ol>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

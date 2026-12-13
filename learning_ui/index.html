@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="fa-AF" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>آزمایشگاه پروژهٔ UIAP-DSS</title>
+  <title>UIAP-DSS Learning Lab</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/module-contracts.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -12,19 +13,21 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">AI</div>
-        <div><strong dir="ltr">UIAP-DSS</strong><span>آزمایشگاه ماژول‌ها</span></div>
+        <div><strong dir="ltr">UIAP-DSS</strong><span>Module Lab</span></div>
       </div>
-      <nav aria-label="ماژول‌های پروژه">
-        <div class="nav-label">ده ماژول پروژه</div>
+      <nav aria-label="Project modules">
+        <a class="workshop-link" href="/workshop">Classroom Workshop <span aria-hidden="true">↗</span></a>
+        <div class="nav-label">Ten Project Modules</div>
         <div id="module-nav" class="module-nav"></div>
       </nav>
-      <div class="local"><span aria-hidden="true"></span> تمرین محلی با دادهٔ آموزشی</div>
+      <div class="local"><span aria-hidden="true"></span> Local simulation with sample data</div>
     </aside>
 
     <main class="workspace">
       <div class="mobile-nav">
-        <label for="module-select">ماژول</label>
-        <select id="module-select" aria-label="انتخاب ماژول پروژه"></select>
+        <label for="module-select">Module</label>
+        <select id="module-select" aria-label="Select a project module"></select>
+        <a class="workshop-link" href="/workshop">Classroom Workshop <span aria-hidden="true">↗</span></a>
       </div>
       <header class="hero">
         <div class="hero-copy">
@@ -35,39 +38,55 @@
         <div class="hero-tech" id="module-code" dir="ltr"></div>
       </header>
 
-      <section class="control-strip" aria-label="انتخاب مثال">
+      <section id="module-contract" class="module-contract" aria-label="Module data flow" hidden>
+        <div id="module-contract-cards" class="contract-flow"></div>
+      </section>
+
+      <section class="control-strip" aria-label="Choose an example">
         <div>
-          <label for="case-select">سناریوی آموزشی</label>
+          <label for="case-select">Practice scenario</label>
           <select id="case-select"></select>
         </div>
         <button type="button" id="run-button" class="primary">
           <span class="play-icon" aria-hidden="true">▶</span>
-          اجرای نمونه
+          Run Example
         </button>
       </section>
 
-      <div class="workspace-grid">
+      <div id="workspace-grid" class="workspace-grid">
         <section id="output" class="panel output" aria-labelledby="output-title">
           <div class="panel-head">
-            <h2 id="output-title">نتیجهٔ اجرا</h2>
+            <h2 id="output-title">Results</h2>
             <span id="run-status" class="status" aria-live="polite"></span>
           </div>
           <div id="result"></div>
         </section>
 
         <section id="explain" class="panel explain" aria-labelledby="explain-title">
-          <div class="panel-head"><h2 id="explain-title">این ماژول چگونه کار می‌کند؟</h2></div>
+          <div class="panel-head"><h2 id="explain-title">How the workflow runs</h2></div>
           <ol id="module-flow" class="explain-flow"></ol>
           <div id="module-details" class="method-note"></div>
         </section>
       </div>
 
       <details id="raw-panel" class="panel raw" hidden>
-        <summary>دیدن ورودی و خروجی واقعی برنامه</summary>
-        <div class="raw-switch" id="raw-switch" aria-label="بخش‌های داده"></div>
+        <summary>View the actual request and response</summary>
+        <div class="raw-switch" id="raw-switch" aria-label="Data sections"></div>
         <pre id="raw-content" dir="ltr" tabindex="0"></pre>
       </details>
     </main>
   </div>
+  <dialog id="module-dialog" class="module-dialog" aria-labelledby="module-dialog-title">
+    <div class="dialog-heading">
+      <div>
+        <p id="module-dialog-group"></p>
+        <h2 id="module-dialog-title"></h2>
+      </div>
+      <form method="dialog">
+        <button class="secondary" type="submit" autofocus>Close</button>
+      </form>
+    </div>
+    <div id="module-dialog-content" class="dialog-content"></div>
+  </dialog>
 </body>
 </html>

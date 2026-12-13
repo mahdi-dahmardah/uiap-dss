@@ -6,7 +6,7 @@ import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -19,6 +19,7 @@ from modules import (group01_controller as controller, group02_search as search,
                      group07_inference as infer, group08_bayesian as bayes,
                      group09_temporal as temporal, group10_utility as utility)
 from shared.contracts import build_request
+from learning_ui import workshop
 
 
 def read(path):
@@ -55,28 +56,28 @@ def system_demo(case):
     output = response["result"]
     trace = output.get("execution_trace", [])
     notes = {
-        "allocation": "گروپ ۱ درخواست را گرفت و تا انتخاب جدول نهایی با ماژول‌های واقعی پیش رفت.",
-        "closure": "هر دو پیامد رزرو با برنامه‌ریز واقعی شبیه‌سازی شدند. اتاق‌ها از رتبه‌بندی مبتنی بر پیش‌بینی به دست آمدند.",
-        "no-fallback": "با بسته‌شدن اتاق پشتیبان، رد رزرو دیگر راهی تا هدف ندارد. کنترل‌کننده نتیجهٔ برنامه‌ریز را گزارش می‌کند.",
-        "conflict": "دو صنف در وقت‌های جدا از LAB1 استفاده می‌کنند. در خروجی، مسیر و زمان رفت‌وآمد استاد هم ثبت شده است.",
+        "allocation": "Group 1 received the request and called the project modules to select the final schedule.",
+        "closure": "The planner simulated both booking outcomes. The room ranking used the availability forecast.",
+        "no-fallback": "With the backup room closed, a rejected booking leaves no recovery path. The controller reports the planner’s result.",
+        "conflict": "The two classes use LAB1 at different times. The result includes the instructor’s route and estimated travel time.",
     }
-    cards = [["سناریو", scenario], ["فراخوانی‌های ماژول", len(trace)], ["وضعیت", response["status"]]]
-    columns = ["مضمون", "جلسه", "اتاق", "وقت"]
+    cards = [["Scenario", scenario], ["Module Calls", len(trace)], ["Status", response["status"]]]
+    columns = ["Course", "Session", "Room", "Time"]
     rows = [[x["course_id"], x["session_number"], x["room_id"], x["slot_id"]]
             for x in output.get("assignments", [])]
     if output.get("simulation"):
-        columns = ["نتیجهٔ رزرو", "اتاق نهایی", "اقدام‌های اجراشده"]
-        labels = {"approved": "تأیید شد", "denied": "رد شد", "certain": "قطعی"}
+        columns = ["Booking Outcome", "Final Room", "Actions Applied"]
+        labels = {"approved": "Approved", "denied": "Rejected", "certain": "Guaranteed"}
         rows = [[labels[name], value["final_state"]["room_id"], len(value["steps"])]
                 for name, value in output["simulation"].items()]
     overview = report(notes[case], cards, columns, rows, request, response, response["status"])
     overview["trace"] = {
-        "columns": ["وظیفه", "ماژول", "وضعیت"],
+        "columns": ["Task", "Module", "Status"],
         "rows": [[step["task"], step["module"], step["status"]] for step in trace],
     }
     if output.get("routes"):
         overview["comparison"] = {
-            "columns": ["استاد", "مسیر", "فاصله (متر)"],
+            "columns": ["Instructor", "Route", "Distance (m)"],
             "rows": [[route["lecturer_id"], " → ".join(route["path"]), route["distance_metres"]]
                      for route in output["routes"]],
         }
@@ -90,10 +91,10 @@ def g1(case):
         response = controller.run(request)
         trace = response["result"].get("execution_trace", [])
         return report(
-            ("این مثال کنترل‌کنندهٔ نسخهٔ یکپارچه را همراه با ماژول‌های واقعی اجرا می‌کند. "
-             "اگر یک مرحله خطا بدهد، مسیر اجرا تا همان مرحله نشان داده می‌شود."),
-            [["کنترل‌کننده", "group01_controller"], ["مرحله‌های اجراشده", len(trace)]],
-            ["کار", "ماژول", "وضعیت"],
+            ("The controller runs the integrated workflow with the actual modules. "
+             "If a step fails, the trace shows where the workflow stopped."),
+            [["Controller", "group01_controller"], ["Steps Run", len(trace)]],
+            ["Task", "Module", "Status"],
             [[step["task"], step["module"], step["status"]] for step in trace],
             request, response, response["status"],
         )
@@ -104,11 +105,11 @@ def g1(case):
     response = controller.run(request)
     valid = case != "invalid"
     return report(
-        "کنترل‌کننده درخواست را پذیرفت و به زمان‌بند گروپ ۴ فرستاد."
-        if valid else "کنترل‌کننده درخواست بدون context را پیش از فراخوانی زمان‌بند رد کرد.",
-        [["کار درخواستی", "schedule_class"], ["ماژول پاسخ‌دهنده", response["result"].get("selected_module", response["module"])],
-         ["وضعیت", response["status"]]],
-        ["مضمون", "اتاق", "وقت"],
+        "The controller accepted the request and sent it to the Group 4 scheduler."
+        if valid else "The controller rejected the request because it lacked context.",
+        [["Requested Task", "schedule_class"], ["Responding Module", response["result"].get("selected_module", response["module"])],
+         ["Status", response["status"]]],
+        ["Course", "Room", "Time"],
         [[a["course_id"], a["room_id"], a["slot_id"]] for a in response["result"].get("module_result", {}).get("assignments", [])],
         request, response, response["status"],
     )
@@ -124,10 +125,10 @@ def g2(case):
         "A*": search.astar(graph, xy, start, goal, blocked_edges),
     }
     return report(
-        "سه الگوریتم روی یک گراف اجرا شدند. هزینهٔ مسیر و تعداد نقاط بررسی‌شده را مقایسه کنید."
-        if not blocked_edges else "همهٔ راه‌های خروج از دروازه بسته شده‌اند و هیچ مسیر مجازی پیدا نمی‌شود.",
-        [["آغاز", start], ["مقصد", goal], ["مسیر بسته", len(blocked_edges)]],
-        ["روش", "مسیر", "هزینه", "گره‌های بررسی‌شده"],
+        "All three algorithms used the same map. Compare route costs and the number of locations examined."
+        if not blocked_edges else "All paths out of Gate are blocked, so there is no allowed route.",
+        [["Start", start], ["Destination", goal], ["Blocked Paths", len(blocked_edges)]],
+        ["Method", "Route", "Cost", "States Examined"],
         [[method, " → ".join(row["path"]) or "—", row["total_cost"], row["expanded_nodes"]]
          for method, row in output.items()],
         {"start": start, "goal": goal, "blocked_edges": [sorted(edge) for edge in blocked_edges]},
@@ -147,17 +148,17 @@ def g3(case):
     rows = [[a["course_id"], before["room_id"], a["room_id"], a["slot_id"]]
             for before, a in zip(assignments, result.get("assignments", []))]
     overview = report(
-        "گروپ ۳ اتاق‌ها را با توجه به ترجیحات بهتر می‌کند. وقت هر جلسه ثابت می‌ماند.",
-        [["هزینهٔ اولیه", result.get("objective_before")],
-         ["هزینهٔ نهایی", result.get("objective_after")],
-         ["الگوریتم منتخب", result.get("algorithm")]],
-        ["مضمون", "اتاق قبل", "اتاق بعد", "وقت"],
+        "Group 3 improves room assignments based on preferences while keeping session times fixed.",
+        [["Initial Cost", result.get("objective_before")],
+         ["Final Cost", result.get("objective_after")],
+         ["Selected Algorithm", result.get("algorithm")]],
+        ["Course", "Original Room", "Proposed Room", "Time"],
         rows, request, response, response["status"],
     )
     metrics = response["metrics"]
     if all(method in metrics for method in ("hill_climbing", "simulated_annealing")):
         overview["comparison"] = {
-            "columns": ["روش", "هزینهٔ نهایی", "تعداد تلاش"],
+            "columns": ["Method", "Final Cost", "Attempts"],
             "rows": [
                 [label, metrics[method]["final_cost"], metrics[method]["iterations"]]
                 for method, label in (("hill_climbing", "Hill Climbing"),
@@ -172,11 +173,11 @@ def g4(case):
     result = response["result"]
     metrics = response["metrics"]
     return report(
-        "دو جلسهٔ AI502 در لابراتوار جا می‌گیرند و استاد و اتاق هم‌زمان دوبار رزرو نمی‌شوند."
-        if response["status"] == "success" else "دو صنف به یک اتاق و وقت ثابت شده‌اند. زمان‌بند راه‌حل معتبر ندارد.",
-        [["جلسه‌های تنظیم‌شده", len(result.get("assignments", []))],
-         ["روش", metrics.get("algorithm")], ["انتخاب‌های بررسی‌شده", metrics.get("attempted_values")]],
-        ["مضمون", "جلسه", "اتاق", "وقت"],
+        "Both AI502 sessions fit in the lab without double-booking the instructor or room."
+        if response["status"] == "success" else "Two classes are fixed to the same room and time. The scheduler finds no valid solution.",
+        [["Scheduled Sessions", len(result.get("assignments", []))],
+         ["Method", metrics.get("algorithm")], ["Assignments Tried", metrics.get("attempted_values")]],
+        ["Course", "Session", "Room", "Time"],
         [[a["course_id"], a["session_number"], a["room_id"], a["slot_id"]]
          for a in result.get("assignments", [])], request, response, response["status"],
     )
@@ -274,10 +275,10 @@ def g6(case):
     request, response = send(knowledge, "query_knowledge", {"facts": facts, "query": query})
     matches = response["result"].get("matches", [])
     return report(
-                  "ظرفیت پیشنهادی با ظرفیت ثبت‌شدهٔ اتاق نمی‌خواند؛ گروپ ۶ واقعیت ناسازگار را رد می‌کند."
-                  if facts else "علامت ؟ یک متغیر است. گروپ ۶ آن را با واقعیت‌های ثبت‌شده تطبیق می‌دهد.",
-                  [["گزاره", query["predicate"]], ["تعداد پاسخ", len(matches)]],
-                  ["واقعیت ثبت‌شده", "مقدار متغیر"],
+                  "Group 6 rejects the new capacity because it conflicts with the room record."
+                  if facts else "A question mark marks a variable. Group 6 matches it against the recorded facts.",
+                  [["Predicate", query["predicate"]], ["Matches", len(matches)]],
+                  ["Recorded Fact", "Variable Value"],
                   [[m["fact"]["predicate"] + "(" + ", ".join(map(str, m["fact"]["arguments"])) + ")",
                     ", ".join(f"{k} = {v}" for k, v in m["bindings"].items())] for m in matches],
                   request, response, response["status"])
@@ -297,13 +298,13 @@ def g7(case):
         _, opposite = inference_queries(rooms, course, ("R101", "R102"), (result["conclusion"],))
         proof = opposite[result["conclusion"]]["result"].get("proof_trace", [])
     return report(
-        {"true":"داده‌ها برای اثبات این گزاره کافی بودند.",
-         "false":"قاعده، خلاف گزاره را ثابت کرد. در این نمونه ظرفیت کافی نیست.",
-         "unknown":"اطلاعات کافی برای اثبات یا رد گزاره وجود ندارد."}.get(result.get("status_of_query"), ""),
-        [["نتیجهٔ گزاره", result.get("status_of_query")],
-         ["اثبات رو به جلو", result.get("forward", {}).get("proved")],
-         ["اثبات رو به عقب", result.get("backward", {}).get("proved")]],
-        ["قاعده", "نتیجهٔ قدم", "مقدمه‌ها"],
+        {"true":"The facts support this claim.",
+         "false":"The rules prove the opposite claim. In this example, the room is too small.",
+         "unknown":"The available facts do not prove or disprove the claim."}.get(result.get("status_of_query"), ""),
+        [["Result", result.get("status_of_query")],
+         ["Forward Proof", result.get("forward", {}).get("proved")],
+         ["Backward Proof", result.get("backward", {}).get("proved")]],
+        ["Rule", "Step Result", "Premises"],
         [[step["rule_id"], step["conclusion"], " · ".join(step["premises"])] for step in proof],
         {"query": query, "facts": facts}, response, response["status"],
     )
@@ -319,16 +320,16 @@ def g8(case):
     response = bayes.run(request)
     result = response["result"]
     values = [
-        ("قبل از شواهد", result.get("prior_probability_available")),
-        ("استنتاج دقیق", result.get("availability_probability")),
-        ("تخمین با نمونه‌گیری", result.get("approximate_inference", {}).get("probability_available")),
+        ("Before Evidence", result.get("prior_probability_available")),
+        ("Exact Inference", result.get("availability_probability")),
+        ("Sampling Estimate", result.get("approximate_inference", {}).get("probability_available")),
     ]
     return report(
-        "با تغییر گزارش تعمیر، احتمال دسترسی به اتاق تغییر می‌کند. روش دقیق و نمونه‌گیری هم‌زمان اجرا شدند.",
-        [["اتاق", request["payload"]["room_id"]],
-         ["احتمال موجود بودن", f"{result['availability_probability']:.1%}" if "availability_probability" in result else "—"],
-         ["تعداد نمونه", request["payload"]["num_samples"]]],
-        ["روش", "احتمال در دسترس بودن"],
+        "Changing the maintenance report changes the estimated room availability. The example runs exact inference and sampling.",
+        [["Room", request["payload"]["room_id"]],
+         ["Availability Probability", f"{result['availability_probability']:.1%}" if "availability_probability" in result else "—"],
+         ["Sample Count", request["payload"]["num_samples"]]],
+        ["Method", "Availability Probability"],
         [[name, f"{value:.1%}"] for name, value in values if value is not None],
         request, response, response["status"],
     )
@@ -341,11 +342,11 @@ def g9(case):
             cwd=ROOT, text=True,
         ))
         return report(
-            "پیش‌بینی مدل روی نیمهٔ دوم دنبالهٔ نمونه با انتخاب همیشگیِ رایج‌ترین حالت مقایسه می‌شود.",
-            [["وقت‌های ارزیابی", output["held_out_slots"]], ["حالت ثابت", output["baseline_most_frequent_state"]]],
-            ["روش", "دقت", "خطای Brier؛ کمتر بهتر است"],
+            "Compare the model’s predictions for the second half of the sample with a baseline that always predicts the most common state.",
+            [["Evaluation Slots", output["held_out_slots"]], ["Fixed Baseline", output["baseline_most_frequent_state"]]],
+            ["Method", "Accuracy", "Brier Score (lower is better)"],
             [[label, f"{output[key]['accuracy']:.1%}", output[key]["mean_brier_score"]]
-             for key, label in (("hmm", "HMM"), ("baseline", "حالت ثابت"))],
+             for key, label in (("hmm", "HMM"), ("baseline", "Fixed Baseline"))],
             {"dataset": "group09/data/observations.json", "mode": "evaluate"}, output,
         )
     request = read(ROOT / "group09/examples/predict_status.json")
@@ -356,10 +357,10 @@ def g9(case):
     }[case]
     response = temporal.run(request)
     result = response["result"]
-    states = {"Available": "آماده", "Occupied": "اشغال", "Unavailable": "غیرقابل استفاده"}
-    return report("مدل مارکوف پنهان مشاهدات را به ترتیب می‌خواند و برای وقت بعدی پیش‌بینی جداگانه می‌دهد.",
-                  [["اتاق", request["payload"]["room_id"]], ["تعداد مشاهدات", len(request["payload"]["observations"])]],
-                  ["وضعیت اتاق", "احتمال اکنون", "احتمال وقت بعد"],
+    states = {"Available": "Available", "Occupied": "Occupied", "Unavailable": "Unavailable"}
+    return report("The hidden Markov model reads observations in order and produces a separate forecast for the next time slot.",
+                  [["Room", request["payload"]["room_id"]], ["Observation Count", len(request["payload"]["observations"])]],
+                  ["Room State", "Current Probability", "Next-Slot Probability"],
                   [[label, f"{result['filtered_probabilities'][key]:.1%}",
                     f"{result['next_state_probabilities'][key]:.1%}"] for key, label in states.items()]
                   if response["status"] == "success" else [],
@@ -378,10 +379,10 @@ def g10(case):
               for row in result.get("ranked_options", [])]
     if result.get("rejected_options"):
         for row in result["rejected_options"]:
-            ranked.append([row["option_id"], "رد شد", "—"])
-    return report("اول شرط‌های اجباری بررسی می‌شوند. سپس امتیاز گزینه‌های مجاز با وزن معیارها و احتمال دسترسی حساب می‌شود.",
-                  [["پیشنهاد اول", result.get("recommendation")], ["تعداد گزینهٔ مجاز", len(result.get("ranked_options", []))]],
-                  ["گزینه", "امتیاز پایه", "امتیاز مورد انتظار"],
+            ranked.append([row["option_id"], "Rejected", "—"])
+    return report("The ranker filters out options that fail hard constraints, then scores eligible options using the criteria weights and availability probabilities.",
+                  [["Top Recommendation", result.get("recommendation")], ["Eligible Options", len(result.get("ranked_options", []))]],
+                  ["Option", "Base Score", "Expected Score"],
                   ranked, request, response, response["status"])
 
 
@@ -398,6 +399,10 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/module-contracts.js": ("module-contracts.js", "text/javascript; charset=utf-8"),
+    "/workshop": ("workshop.html", "text/html; charset=utf-8"),
+    "/workshop.css": ("workshop.css", "text/css; charset=utf-8"),
+    "/workshop.js": ("workshop.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -417,24 +422,48 @@ class LessonHandler(BaseHTTPRequestHandler):
                    "application/json; charset=utf-8", status)
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        url = urlparse(self.path)
+        path = url.path
         if path in STATIC:
             name, kind = STATIC[path]
             self._send((HERE / name).read_bytes(), kind)
             return
         parts = path.split("/")
+        if parts[1:3] == ["api", "workshop"]:
+            self._workshop(parts[3:], parse_qs(url.query, keep_blank_values=True))
+            return
         if len(parts) != 5 or parts[1:3] != ["api", "demo"] or not parts[3].isdigit():
-            self._json({"error": "صفحه پیدا نشد."}, 404)
+            self._json({"error": "Page not found."}, 404)
             return
         demo = DEMO.get(int(parts[3]))
         if demo is None or parts[4] not in demo[1]:
-            self._json({"error": "سناریو پیدا نشد."}, 404)
+            self._json({"error": "Scenario not found."}, 404)
             return
         try:
             self._json(demo[0](parts[4]))
         except Exception as exc:
             self.log_error("%s", exc)
-            self._json({"error": "اجرای نمونه به مشکل خورد.", "detail": str(exc)}, 500)
+            self._json({"error": "The example could not run.", "detail": str(exc)}, 500)
+
+    def _workshop(self, parts, options):
+        try:
+            if parts == ["classes"]:
+                self._json(workshop.catalog())
+                return
+            if (len(parts) != 2 or parts[0] not in workshop.MEETINGS
+                    or parts[1] not in ("room", "projector")):
+                self._json({"error": "Class or disruption not found."}, 404)
+                return
+            flags = {"certain": ["0"], "backup": ["1"], **options}
+            if flags.keys() != {"certain", "backup"} or any(
+                    value not in (["0"], ["1"]) for value in flags.values()):
+                self._json({"error": "Invalid workshop options."}, 400)
+                return
+            self._json(workshop.simulate(*parts, certain=flags["certain"] == ["1"],
+                                         backup=flags["backup"] == ["1"]))
+        except Exception as exc:
+            self.log_error("Workshop: %s", exc)
+            self._json({"error": "The workshop scenario could not run."}, 500)
 
 
 def main():
