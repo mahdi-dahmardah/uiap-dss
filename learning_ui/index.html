@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fa-AF" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>آزمایشگاه پروژهٔ UIAP-DSS</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">AI</div>
+        <div><strong dir="ltr">UIAP-DSS</strong><span>آزمایشگاه ماژول‌ها</span></div>
+      </div>
+      <nav aria-label="ماژول‌های پروژه">
+        <div class="nav-label">ده ماژول پروژه</div>
+        <div id="module-nav" class="module-nav"></div>
+      </nav>
+      <div class="local"><span aria-hidden="true"></span> تمرین محلی با دادهٔ آموزشی</div>
+    </aside>
+
+    <main class="workspace">
+      <div class="mobile-nav">
+        <label for="module-select">ماژول</label>
+        <select id="module-select" aria-label="انتخاب ماژول پروژه"></select>
+      </div>
+      <header class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow" id="module-number"></div>
+          <h1 id="module-title"></h1>
+          <p id="module-intro"></p>
+        </div>
+        <div class="hero-tech" id="module-code" dir="ltr"></div>
+      </header>
+
+      <section class="control-strip" aria-label="انتخاب مثال">
+        <div>
+          <label for="case-select">سناریوی آموزشی</label>
+          <select id="case-select"></select>
+        </div>
+        <button type="button" id="run-button" class="primary">
+          <span class="play-icon" aria-hidden="true">▶</span>
+          اجرای نمونه
+        </button>
+      </section>
+
+      <div class="workspace-grid">
+        <section id="output" class="panel output" aria-labelledby="output-title">
+          <div class="panel-head">
+            <h2 id="output-title">نتیجهٔ اجرا</h2>
+            <span id="run-status" class="status" aria-live="polite"></span>
+          </div>
+          <div id="result"></div>
+        </section>
+
+        <section id="explain" class="panel explain" aria-labelledby="explain-title">
+          <div class="panel-head"><h2 id="explain-title">این ماژول چگونه کار می‌کند؟</h2></div>
+          <ol id="module-flow" class="explain-flow"></ol>
+          <div id="module-details" class="method-note"></div>
+        </section>
+      </div>
+
+      <details id="raw-panel" class="panel raw" hidden>
+        <summary>دیدن ورودی و خروجی واقعی برنامه</summary>
+        <div class="raw-switch" id="raw-switch" aria-label="بخش‌های داده"></div>
+        <pre id="raw-content" dir="ltr" tabindex="0"></pre>
+      </details>
+    </main>
+  </div>
+</body>
+</html>

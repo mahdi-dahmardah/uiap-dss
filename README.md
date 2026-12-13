@@ -30,6 +30,15 @@ The University Intelligent Academic Planning and Decision Support System is an i
 - Pytest
 - Git
 
+## Team demo and walkthrough
+
+This branch contains the integrated project, the browser-based learning interface,
+and the [Persian walkthrough and diagrams](docs/PROJECT_WALKTHROUGH_FA.md).
+After installing the repository requirements, run
+`python -m learning_ui.server` and open [the local interface](http://127.0.0.1:8765/#group-0).
+The [interface guide](learning_ui/README.md) includes setup commands for Windows,
+macOS, and Linux.
+
 ## Run the integrated system
 
 Use Python 3.11 or later. From the repository root:
